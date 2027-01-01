@@ -9,14 +9,20 @@
         "x86_64-linux"
         "aarch64-linux"
       ];
-      forEachSystem = nixpkgs.lib.genAttrs supportedSystems;
-      pkgsForSystem = system: import nixpkgs { inherit system; };
+      forEachSystemWithPkgs =
+        do:
+        nixpkgs.lib.genAttrs supportedSystems (
+          system:
+          do {
+            inherit system;
+            pkgs = import nixpkgs { inherit system; };
+          }
+        );
     in
     {
-      packages = forEachSystem (
-        system:
+      packages = forEachSystemWithPkgs (
+        { pkgs, system }:
         let
-          pkgs = pkgsForSystem system;
           zas = pkgs.buildGoModule (
             let
               version = "e7afcf0f80d9d9ef1f13a802486161e1734f7c5d";
@@ -43,26 +49,26 @@
               pkgs.minify
             ];
             buildPhase = ''
+              runHook preBuild
               zas
               minify -rs .zas/deploy/ -o minified
+              runHook postBuild
             '';
             installPhase = ''
+              runHook preInstall
               mkdir -p $out
               cp -r minified/. $out
+              runHook postInstall
             '';
           };
           default = edwardh-dev;
         }
       );
-      devShells = forEachSystem (
-        system:
-        let
-          pkgs = pkgsForSystem system;
-        in
-        {
+      devShells = forEachSystemWithPkgs (
+        { pkgs, system }: {
           default = pkgs.mkShell {
             inputsFrom = [
-              self.packages.${system}.pico-edbus
+              self.packages.${system}.default
             ];
           };
         }
